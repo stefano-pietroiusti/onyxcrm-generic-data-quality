@@ -1,0 +1,75 @@
+-- ============================================
+-- Data Quality Checks for Onyx CRM (New Zealand)
+-- Covers: Individual, Company, Address, Email, Phone
+-- ============================================
+
+-- 1. Completeness: Individual records
+SELECT Individual_ID, FirstName, LastName, DOB, CountryCode
+FROM OnyxIndividual
+WHERE CountryCode = 'NZ'
+  AND (Individual_ID IS NULL OR FirstName IS NULL OR LastName IS NULL OR DOB IS NULL);
+
+-- 2. Completeness: Company records
+SELECT Company_ID, CompanyName, Segment, CountryCode
+FROM OnyxCompany
+WHERE CountryCode = 'NZ'
+  AND (Company_ID IS NULL OR CompanyName IS NULL OR Segment IS NULL);
+
+-- 3. Conformity: Address records with invalid ISO country codes
+SELECT Address_ID, CountryCode
+FROM OnyxAddress
+WHERE CountryCode = 'NZ'
+  AND CountryCode NOT IN ('NZ'); -- Extend if needed
+
+-- 4. Consistency: Address must link to valid Individual or Company
+-- Uses owner_enum: 1 = Individual, 2 = Company
+SELECT a.Address_ID, a.owner_id, a.owner_enum
+FROM OnyxAddress a
+LEFT JOIN OnyxIndividual i ON a.owner_enum = 1 AND a.owner_id = i.Individual_ID
+LEFT JOIN OnyxCompany c ON a.owner_enum = 2 AND a.owner_id = c.Company_ID
+WHERE a.CountryCode = 'NZ'
+  AND i.Individual_ID IS NULL
+  AND c.Company_ID IS NULL;
+
+-- 5. Uniqueness: Duplicate Email per Individual
+SELECT Individual_ID, EmailAddress, COUNT(*) AS Count
+FROM OnyxEmail
+WHERE CountryCode = 'NZ'
+GROUP BY Individual_ID, EmailAddress
+HAVING COUNT(*) > 1;
+
+-- 6. Completeness: Email records
+SELECT Email_ID, Individual_ID, EmailAddress
+FROM OnyxEmail
+WHERE CountryCode = 'NZ'
+  AND (Email_ID IS NULL OR Individual_ID IS NULL OR EmailAddress IS NULL);
+
+-- 7. Conformity: Invalid Email format
+SELECT Email_ID, EmailAddress
+FROM OnyxEmail
+WHERE CountryCode = 'NZ'
+  AND EmailAddress NOT LIKE '%@%.%';
+
+-- 8. Completeness: Phone records
+SELECT Phone_ID, Individual_ID, PhoneNumber
+FROM OnyxPhone
+WHERE CountryCode = 'NZ'
+  AND (Phone_ID IS NULL OR Individual_ID IS NULL OR PhoneNumber IS NULL);
+
+-- 9. Conformity: Invalid NZ phone format
+SELECT Phone_ID, PhoneNumber
+FROM OnyxPhone
+WHERE CountryCode = 'NZ'
+  AND PhoneNumber NOT LIKE '+64%';
+
+-- 10. Timeliness: Stale Individual records (older than 6 months)
+SELECT Individual_ID, LastUpdated
+FROM OnyxIndividual
+WHERE CountryCode = 'NZ'
+  AND LastUpdated < DATEADD(MONTH, -6, GETDATE());
+
+-- 11. Traceability: Missing source or load info for Individual
+SELECT Individual_ID, SourceSystem, LoadTimestamp
+FROM OnyxIndividual
+WHERE CountryCode = 'NZ'
+  AND (SourceSystem IS NULL OR LoadTimestamp IS NULL);
